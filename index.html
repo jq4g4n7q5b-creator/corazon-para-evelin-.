@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Corazón de Red Neuronal con Mensaje Final</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #03000a; 
+      overflow: hidden;
+      height: 100%;
+      width: 100%;
+    }
+    canvas {
+      display: block;
+      margin: auto;
+      background: transparent;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="heartCanvas"></canvas>
+  <script>
+    const canvas = document.getElementById("heartCanvas");
+    const ctx = canvas.getContext("2d");
+
+    // --- Parámetros Globales ---
+    let W, H, scale, centerX, centerY;
+    const totalPoints = 300;     
+    const connectionsPerPoint = 8; 
+    const lines = [];            
+    let heartNodes = [];         
+    
+    let frame = 0;
+    let animationRunning = true;
+    let animationComplete = false;
+    let maxDelay = 150;          
+
+    // --- Parámetros de Estilo ---
+    const mainRed = "rgba(255, 60, 80, 0.9)";
+    const glowColor = "rgba(255, 30, 50, 0.6)";
+
+    // --- Configuración del Mensaje (¡CORREGIDO el tamaño y fuente!) ---
+    const finalMessage = "Te Amo Evelin"; 
+    // Usamos una fuente genérica grande para garantizar visibilidad
+    const messageFontBaseSize = 45; // Tamaño base ajustado
+    let messageFont = `bold ${messageFontBaseSize}px 'Verdana', sans-serif`;
+
+    // --- Ecuación paramétrica del corazón (sin cambios) ---
+    function heart(t) {
+      const x = 16 * Math.sin(t) ** 3;
+      const y = 13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t);
+      return [x, -y];
+    }
+    
+    // --- Utilidades ---
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      
+      W = canvas.width;
+      H = canvas.height;
+      scale = Math.min(W, H) / 50; 
+      centerX = W / 2;
+      centerY = H / 2 + 30;
+      
+      // Ajustar dinámicamente el tamaño del texto si la pantalla es muy pequeña
+      const adjustedSize = Math.min(messageFontBaseSize, W / 15); 
+      messageFont = `bold ${adjustedSize}px 'Verdana', sans-serif`;
+    }
+
+    // --- Generación de Nodos y Conexiones (sin cambios importantes) ---
+    function generateHeartNodes() {
+      heartNodes = [];
+      for (let i = 0; i < totalPoints; i++) {
+        const t = (i / totalPoints) * 2 * Math.PI; 
+        const [hx, hy] = heart(t);
+        heartNodes.push({ 
+            x: centerX + hx * scale, 
+            y: centerY + hy * scale, 
+            initialDelay: Math.random() * maxDelay, 
+            progress: 0
+        });
+      }
+    }
+
+    function generateConnections() {
+        lines.length = 0;
+        let lineDelay = 0;
+        for (let i = 0; i < totalPoints; i++) {
+            const startNode = heartNodes[i];
+            for (let j = 1; j <= connectionsPerPoint; j++) {
+                const targetIndex = (i + j) % totalPoints;
+                const endNode = heartNodes[targetIndex];
+                lines.push({
+                    x1: startNode.x, y1: startNode.y,
+                    x2: endNode.x, y2: endNode.y,
+                    progress: 0, 
+                    delay: lineDelay + Math.random() * 20 
+                });
+            }
+            lineDelay += 0.5;
+        }
+    }
+    
+    function initializeAnimation() {
+        resizeCanvas();
+        generateHeartNodes();
+        generateConnections();
+        
+        frame = 0;
+        animationComplete = false;
+        animationRunning = true;
+    }
+
+    // --- Función para Mostrar el Mensaje ---
+    function displayFinalMessage() {
+        const alpha = Math.sin(frame * 0.05) * 0.5 + 0.5; 
+
+        ctx.font = messageFont;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        
+        ctx.shadowColor = `rgba(255, 100, 120, ${alpha})`;
+        ctx.shadowBlur = 10;
+        
+        ctx.fillStyle = `rgba(255, 180, 180, ${alpha})`;
+        
+        ctx.fillText(finalMessage, centerX, centerY);
+        
+        ctx.shadowBlur = 0; 
+    }
+
+    // --- Bucle de Animación CORREGIDO ---
+    function animate() {
+      frame++;
+      
+      // Si la animación está completa, solo limpia y dibuja el mensaje
+      if (animationComplete) {
+          ctx.fillStyle = "rgba(3, 0, 10, 0.05)"; 
+          ctx.fillRect(0, 0, W, H);
+          displayFinalMessage();
+          requestAnimationFrame(animate); // Continúa el loop SÓLO para el parpadeo
+          return;
+      }
+      
+      // *** ESTADO: DIBUJANDO LA RED ***
+      
+      // Limpieza/Rastro
+      ctx.fillStyle = "rgba(3, 0, 10, 0.05)"; 
+      ctx.fillRect(0, 0, W, H);
+
+      let completedLines = 0;
+
+      // Glow "Respiración"
+      const shadowIntensity = Math.sin(frame * 0.04) * 0.5 + 0.5;
+      ctx.shadowColor = glowColor;
+      ctx.shadowBlur = 15 + 10 * shadowIntensity; 
+
+      ctx.lineWidth = 0.5; 
+      ctx.strokeStyle = mainRed;
+
+      // 1. Dibujar y animar las líneas de conexión
+      for (let line of lines) {
+        if (line.delay > 0) {
+            line.delay--;
+            continue;
+        }
+
+        if (line.progress < 1) {
+          // Lógica de dibujo
+          line.progress += 0.02 + Math.random() * 0.01; 
+          if (line.progress > 1) line.progress = 1;
+          
+          const nx = line.x1 + (line.x2 - line.x1) * line.progress;
+          const ny = line.y1 + (line.y2 - line.y1) * line.progress;
+          
+          ctx.beginPath();
+          ctx.moveTo(line.x1, line.y1);
+          ctx.lineTo(nx, ny);
+          ctx.stroke();
+
+        } else {
+          completedLines++;
+          // Redibujar la línea completa 
+          ctx.beginPath();
+          ctx.moveTo(line.x1, line.y1);
+          ctx.lineTo(line.x2, line.y2);
+          ctx.stroke();
+        }
+      }
+      
+      // 2. Dibujar y animar los Nodos (puntos)
+      ctx.shadowBlur = 0; 
+      for (let node of heartNodes) {
+          if (node.initialDelay > 0) {
+              node.initialDelay--;
+          } else {
+              if (node.progress < 1) node.progress += 0.05;
+              const size = 1.5 + node.progress * 1.5; 
+              const alpha = node.progress * 0.9;
+              
+              ctx.shadowColor = "rgba(255, 100, 120, 1)";
+              ctx.shadowBlur = 5;
+
+              ctx.fillStyle = `rgba(255, 200, 200, ${alpha})`;
+              ctx.beginPath();
+              ctx.arc(node.x, node.y, size / 2, 0, Math.PI * 2);
+              ctx.fill();
+          }
+      }
+      ctx.shadowBlur = 0; 
+
+      // Condición de Finalización: Transición al modo de mensaje
+      if (completedLines === lines.length) {
+        animationComplete = true; 
+        console.log("Red completa, iniciando parpadeo del mensaje.");
+        // El bucle continuará por la condición al inicio de animate()
+      }
+      
+      requestAnimationFrame(animate);
+    }
+
+    // --- Inicialización y Eventos ---
+    initializeAnimation();
+    
+    window.addEventListener("resize", () => {
+        // Al redimensionar, reiniciamos la animación (incluyendo el mensaje)
+        initializeAnimation(); 
+    });
+    
+    // ¡Iniciar!
+    animate();
+  </script>
+</body>
+</html>
